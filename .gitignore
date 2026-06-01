@@ -363,3 +363,6 @@ MigrationBackup/
 FodyWeavers.xsd
 /TqkLibrary.WindowCapture.Native/VertexShader.h
 /TqkLibrary.WindowCapture.Native/PixelShader.h
+
+# Generated native version header (Build.ps1 writes the real version)
+version.generated.h
