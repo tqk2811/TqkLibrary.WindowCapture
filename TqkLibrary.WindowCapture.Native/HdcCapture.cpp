@@ -307,10 +307,12 @@ HBITMAP HdcCapture::CaptureToHBitmap(HdcCaptureMode mode)
 	case HdcCaptureMode::HdcCaptureMode_PrintWindow://PrintWindow only work with HWND
 		if (this->m_hwnd)
 		{
-			if (!PrintWindow(this->m_hwnd, hdcDest, PW_RENDERFULLCONTENT))
-				if (!PrintWindow(this->m_hwnd, hdcDest, 0))
-					goto end;
-			isSuccess = TRUE;
+			// PrintWindow (without PW_CLIENTONLY) draws the WHOLE window (border + title bar) with the
+			// window rect's top-left at (0,0). Drawing straight into the client-sized bitmap gave an image
+			// shifted by the non-client area. PW_CLIENTONLY is not reliable together with
+			// PW_RENDERFULLCONTENT, so render the full window into a temporary bitmap then copy only the
+			// client area out of it, matching the client-area contract of BitBlt / GetSize.
+			isSuccess = PrintWindowClientArea(hdcSource, hdcDest, width, height);
 		}
 		break;
 
@@ -334,6 +336,54 @@ end:
 	if (isSuccess) return hBitmap;
 	if (hBitmap) DeleteObject(hBitmap);
 	return NULL;
+}
+
+BOOL HdcCapture::PrintWindowClientArea(HDC hdcSource, HDC hdcDest, int width, int height)
+{
+	BOOL result = FALSE;
+	RECT rcWindow{};
+	POINT clientOrigin{ 0, 0 };
+	int windowWidth = 0;
+	int windowHeight = 0;
+
+	//release
+	HDC hdcWindow{ 0 };
+	HBITMAP hWindowBitmap{ 0 };
+	HGDIOBJ oldWindowBitmap = NULL;
+
+	if (!GetWindowRect(this->m_hwnd, &rcWindow))
+		goto end;
+	if (!ClientToScreen(this->m_hwnd, &clientOrigin))
+		goto end;
+
+	windowWidth = rcWindow.right - rcWindow.left;
+	windowHeight = rcWindow.bottom - rcWindow.top;
+	if (windowWidth <= 0 || windowHeight <= 0)
+		goto end;
+
+	hdcWindow = CreateCompatibleDC(hdcSource);
+	if (!hdcWindow)
+		goto end;
+
+	hWindowBitmap = CreateCompatibleBitmap(hdcSource, windowWidth, windowHeight);
+	if (!hWindowBitmap)
+		goto end;
+
+	oldWindowBitmap = SelectObject(hdcWindow, hWindowBitmap);
+
+	if (!PrintWindow(this->m_hwnd, hdcWindow, PW_RENDERFULLCONTENT))
+		if (!PrintWindow(this->m_hwnd, hdcWindow, 0))
+			goto end;
+
+	result = BitBlt(hdcDest, 0, 0, width, height,
+		hdcWindow, clientOrigin.x - rcWindow.left, clientOrigin.y - rcWindow.top,
+		SRCCOPY);
+
+end:
+	if (oldWindowBitmap) SelectObject(hdcWindow, oldWindowBitmap);
+	if (hWindowBitmap) DeleteObject(hWindowBitmap);
+	if (hdcWindow) DeleteDC(hdcWindow);
+	return result;
 }
 
 BOOL HdcCapture::CopyBitmapToTexture(
