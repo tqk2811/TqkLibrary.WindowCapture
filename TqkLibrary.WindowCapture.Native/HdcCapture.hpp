@@ -50,6 +50,7 @@ private:
 	UINT32 _lastHeight{ 0 };
 
 	HBITMAP CaptureToHBitmap(HdcCaptureMode mode);
+	BOOL PrintWindowClientArea(HDC hdcSource, HDC hdcDest, int width, int height);
 
 	BOOL CopyBitmapToTexture(
 		const HBITMAP hBitmap,
