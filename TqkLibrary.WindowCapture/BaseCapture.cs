@@ -113,27 +113,33 @@ namespace TqkLibrary.WindowCapture
             Size size = Size;
             if (size.Width <= 0 || size.Height <= 0) return null;
 
+            IntPtr pointer = base.Pointer;
             Bitmap bitmap = new Bitmap(size.Width, size.Height);
-            BitmapData bitmapData = bitmap.LockBits(new Rectangle(0, 0, size.Width, size.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
-
-            //ARGB only
-            bool result = BaseCapture_CaptureImage(
-                base.Pointer,
-                bitmapData.Scan0,
-                (UInt32)bitmapData.Width,
-                (UInt32)bitmapData.Height,
-                (UInt32)bitmapData.Stride
-                );
-            bitmap.UnlockBits(bitmapData);
-
-            if (result)
+            bool result = false;
+            try
             {
-                return bitmap;
+                BitmapData bitmapData = bitmap.LockBits(new Rectangle(0, 0, size.Width, size.Height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
+                try
+                {
+                    //ARGB only
+                    result = BaseCapture_CaptureImage(
+                        pointer,
+                        bitmapData.Scan0,
+                        (UInt32)bitmapData.Width,
+                        (UInt32)bitmapData.Height,
+                        (UInt32)bitmapData.Stride
+                        );
+                }
+                finally
+                {
+                    bitmap.UnlockBits(bitmapData);
+                }
+                return result ? bitmap : null;
             }
-            else
+            finally
             {
-                bitmap.Dispose();
-                return null;
+                if (!result)
+                    bitmap.Dispose();
             }
         }
         public virtual bool Render(IntPtr surface, bool isNewSurface, ref bool isNewtargetView)
