@@ -2,6 +2,13 @@
 
 Mục `[Cao]` xếp đầu. Xử lý xong mục nào thì xoá mục đó trong cùng commit với bản sửa.
 
+### [Vừa] `WinrtGraphicCapture::Close` chỉ chờ callback 100 ms rồi đi tiếp
+
+- **Vấn đề**: `Close` dùng `_cv_callbacksComplete.wait_for` 100 ms; callback `FrameArrived` chạy lâu hơn (vd đang chờ `_mtx_lockFrame` do `Render` giữ) thì `Close`/destructor vẫn đi tiếp, callback sau đó chạy trên object đã huỷ (use-after-free). Việc khoá context cho `Render` làm khả năng này tăng nhẹ.
+- **Vị trí**: `TqkLibrary.WindowCapture.Native/WinrtGraphicCapture.cpp:413`.
+- **Vì sao**: crash hiếm khi đóng capture lúc đang render.
+- **Ngày ghi**: 2026-12-06.
+
 ### [Thấp] Hàm `IsValidWindow` cũ có logic ngược và kiểm sai loại style
 
 - **Vấn đề**: `!((style & WS_DISABLED) != WS_DISABLED)` trả `FALSE` cho cửa sổ KHÔNG bị disable; `WS_EX_TOOLWINDOW`/`WS_EX_APPWINDOW` được kiểm trên `GWL_STYLE` thay vì `GWL_EXSTYLE`. Hiện hàm này không được dùng (`BaseCapture::IsValidWindow` gọi `IsValidWindowGemini`).

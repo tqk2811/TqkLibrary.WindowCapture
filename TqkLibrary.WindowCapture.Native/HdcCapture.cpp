@@ -322,9 +322,10 @@ HBITMAP HdcCapture::CaptureToHBitmap(HdcCaptureMode mode)
 		goto end;
 	}
 
-	if (oldBitmap) SelectObject(hdcDest, oldBitmap);
-
 end:
+	// Restore on every path (including BitBlt failure): a bitmap still selected into the cached
+	// _hdcDest cannot be deleted by DeleteObject and leaks one GDI object per failed frame.
+	if (oldBitmap) SelectObject(hdcDest, oldBitmap);
 	SetThreadDpiAwarenessContext(oldContext);
 	// Don't delete cached DC
 	//if (hdcDest) DeleteDC(hdcDest);
