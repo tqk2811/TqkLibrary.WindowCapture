@@ -112,7 +112,8 @@ BOOL HdcCapture::Render(IDXGISurface* surface, bool isNewSurface, bool& isNewtar
 	if (!hBitmap || hBitmap == INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	HGDIOBJ obj = SelectObject(this->_hdc, hBitmap);
+	// Do not select hBitmap into _hdc: GetDIBits requires the bitmap NOT be selected into a DC,
+	// and DeleteObject fails on a selected bitmap (leaks one GDI object per frame).
 	result = GetObject(hBitmap, sizeof(BITMAP), &bitmap) == sizeof(BITMAP);
 	if (result)
 	{
@@ -145,7 +146,8 @@ BOOL HdcCapture::CaptureImage(void* data, UINT32 width, UINT32 height, UINT32 li
 	if (!hBitmap || hBitmap == INVALID_HANDLE_VALUE)
 		return FALSE;
 
-	HGDIOBJ obj = SelectObject(this->_hdc, hBitmap);
+	// Do not select hBitmap into _hdc: GetDIBits requires the bitmap NOT be selected into a DC,
+	// and DeleteObject fails on a selected bitmap (leaks one GDI object per frame).
 
 	result = GetObject(hBitmap, sizeof(BITMAP), &bitmap) == sizeof(BITMAP);
 	if (!result)
@@ -411,8 +413,7 @@ BOOL HdcCapture::CopyBitmapToTexture(
 	//release
 	void* pData{ nullptr };
 
-	// Note: SelectObject already called by caller (Render or CaptureImage)
-	// No need to select again here
+	// hBitmap must NOT be selected into hdc here (GetDIBits requirement)
 
 	result = GetObject(hBitmap, sizeof(BITMAP), &bitmap) == sizeof(BITMAP);
 	if (!result)

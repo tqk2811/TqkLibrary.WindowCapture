@@ -2,13 +2,6 @@
 
 Mục `[Cao]` xếp đầu. Xử lý xong mục nào thì xoá mục đó trong cùng commit với bản sửa.
 
-### [Cao] `HdcCapture` rò một GDI bitmap mỗi frame
-
-- **Vấn đề**: `Render` và `CaptureImage` gọi `SelectObject(_hdc, hBitmap)` nhưng không chọn lại object cũ (`obj`) trước khi `DeleteObject(hBitmap)`. `DeleteObject` sẽ thất bại với bitmap đang được chọn vào DC. Tới frame sau, bitmap cũ bị đẩy ra khỏi DC mà không còn ai xoá nó. Ngoài ra `GetDIBits` yêu cầu bitmap không được chọn vào DC lúc gọi.
-- **Vị trí**: `TqkLibrary.WindowCapture.Native/HdcCapture.cpp:115,131` (`Render`), `TqkLibrary.WindowCapture.Native/HdcCapture.cpp:148,170-175,184` (`CaptureImage`).
-- **Vì sao**: capture liên tục thì GDI handle tăng đều, chạm quota 10.000 GDI object của process là mọi thao tác GDI (cả UI của app) đều hỏng. Cần `SelectObject(_hdc, obj)` trước `GetDIBits`/`DeleteObject`.
-- **Ngày ghi**: 2026-11-30.
-
 ### [Cao] `WinrtGraphicCapture` dùng cùng `ID3D11DeviceContext` từ hai thread mà không khoá
 
 - **Vấn đề**: callback `FrameArrived` (thread của frame pool) gọi `d3dDeviceCtx->CopyResource(_tmpFrame, ...)` ngoài `_mtx_lockFrame`; trong khi đó `CaptureImage` (thread của caller) gọi `Map/Unmap` trên cùng immediate context, cũng ngoài khoá (khoá chỉ bọc lúc lấy con trỏ). Device được tạo không có multithread protection (`D3DClass.cpp:43-44`, không gọi `SetMultithreadProtected`).
@@ -34,5 +27,5 @@ Mục `[Cao]` xếp đầu. Xử lý xong mục nào thì xoá mục đó trong 
 
 - **Vấn đề**: chỉ có `WpfTest` để thử bằng tay.
 - **Vị trí**: `WpfTest/`.
-- **Vì sao**: rò GDI ở mục `[Cao]` test được bằng cách gọi `HdcCapture.Capture()` N lần rồi so `GetGuiResources(GR_GDIOBJECTS)`.
+- **Vì sao**: rò GDI (đã sửa ở `HdcCapture`) nên có test hồi quy bằng cách gọi `HdcCapture.Capture()` N lần rồi so `GetGuiResources(GR_GDIOBJECTS)`.
 - **Ngày ghi**: 2026-11-30.
