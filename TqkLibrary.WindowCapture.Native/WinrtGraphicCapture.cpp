@@ -386,8 +386,10 @@ BOOL WinrtGraphicCapture::CaptureImage(void* data, UINT32 width, UINT32 height, 
 }
 VOID WinrtGraphicCapture::OnCaptureItemClosed(winrt::Windows::Graphics::Capture::GraphicsCaptureItem const& sender, winrt::Windows::Foundation::IInspectable const& args)
 {
-	// Prevent recursive calls - if already closing, return immediately
-	if (!_isCapturing.exchange(false))
+	// Do NOT clear _isCapturing here: Close() only tears down (revoke callback, close
+	// session/frame pool, unregister this handler) while _isCapturing is still true.
+	// Close() is idempotent under _mtx_lockInstance.
+	if (!_isCapturing)
 		return;
 
 	this->Close();
