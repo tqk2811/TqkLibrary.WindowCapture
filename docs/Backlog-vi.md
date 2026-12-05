@@ -2,13 +2,6 @@
 
 Mục `[Cao]` xếp đầu. Xử lý xong mục nào thì xoá mục đó trong cùng commit với bản sửa.
 
-### [Cao] `WinrtGraphicCapture` dùng cùng `ID3D11DeviceContext` từ hai thread mà không khoá
-
-- **Vấn đề**: callback `FrameArrived` (thread của frame pool) gọi `d3dDeviceCtx->CopyResource(_tmpFrame, ...)` ngoài `_mtx_lockFrame`; trong khi đó `CaptureImage` (thread của caller) gọi `Map/Unmap` trên cùng immediate context, cũng ngoài khoá (khoá chỉ bọc lúc lấy con trỏ). Device được tạo không có multithread protection (`D3DClass.cpp:43-44`, không gọi `SetMultithreadProtected`).
-- **Vị trí**: `TqkLibrary.WindowCapture.Native/WinrtGraphicCapture.cpp:274` (CopyResource), `TqkLibrary.WindowCapture.Native/WinrtGraphicCapture.cpp:338-384` (CaptureImage), `TqkLibrary.WindowCapture.Native/D3DClass.cpp:43-44`.
-- **Vì sao**: immediate context của D3D11 không thread-safe, nên khi đua sẽ crash driver hoặc đọc ra frame rách (đang copy dở). Cần giữ một khoá chung quanh mọi lệnh dùng context, hoặc bật `ID3D11Multithread::SetMultithreadProtected(TRUE)`.
-- **Ngày ghi**: 2026-11-30.
-
 ### [Thấp] Hàm `IsValidWindow` cũ có logic ngược và kiểm sai loại style
 
 - **Vấn đề**: `!((style & WS_DISABLED) != WS_DISABLED)` trả `FALSE` cho cửa sổ KHÔNG bị disable; `WS_EX_TOOLWINDOW`/`WS_EX_APPWINDOW` được kiểm trên `GWL_STYLE` thay vì `GWL_EXSTYLE`. Hiện hàm này không được dùng (`BaseCapture::IsValidWindow` gọi `IsValidWindowGemini`).

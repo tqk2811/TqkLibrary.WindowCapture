@@ -271,6 +271,9 @@ VOID WinrtGraphicCapture::OnFrameArrived(
 			}
 			if (SUCCEEDED(hr))
 			{
+				// The immediate context is shared with Render/CaptureImage on the caller thread
+				// and is not thread-safe: every use of it must hold _mtx_lockFrame.
+				std::lock_guard<std::recursive_mutex> lockFrame(_mtx_lockFrame);
 				d3dDeviceCtx->CopyResource(_tmpFrame.Get(), frameSurface.get());
 				m_lastTime = frameTime;
 				m_lastProcessedTime = frameTime;  // Update last processed time
@@ -302,6 +305,9 @@ VOID WinrtGraphicCapture::OnFrameArrived(
 BOOL WinrtGraphicCapture::Render(IDXGISurface* surface, bool isNewSurface, bool& isNewtargetView)
 {
 	BOOL result = FALSE;
+	// Hold the frame lock for the whole render: the immediate context is shared with
+	// the FrameArrived callback thread (CopyResource) and is not thread-safe.
+	std::lock_guard<std::recursive_mutex> lockContext(_mtx_lockFrame);
 	if (_isCapturing)
 	{
 		result = _renderToSurface.InitializeSurface(surface, isNewSurface, isNewtargetView);
@@ -337,11 +343,11 @@ BOOL WinrtGraphicCapture::Render(IDXGISurface* surface, bool isNewSurface, bool&
 
 BOOL WinrtGraphicCapture::CaptureImage(void* data, UINT32 width, UINT32 height, UINT32 linesize)
 {
-	ComPtr<ID3D11Texture2D> tmpFrame;
-	{
-		std::lock_guard<std::recursive_mutex> lockFrame(_mtx_lockFrame);
-		tmpFrame = _tmpFrame.Get();
-	}
+	// Hold the frame lock through Map/Unmap: the immediate context is shared with the
+	// FrameArrived callback thread (CopyResource) and is not thread-safe; this also
+	// prevents reading a half-copied frame.
+	std::lock_guard<std::recursive_mutex> lockFrame(_mtx_lockFrame);
+	ComPtr<ID3D11Texture2D> tmpFrame = _tmpFrame.Get();
 
 	BOOL result = FALSE;
 	D3D11_TEXTURE2D_DESC desc;
