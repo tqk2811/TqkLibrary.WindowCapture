@@ -2,6 +2,13 @@
 
 Mục `[Cao]` xếp đầu. Xử lý xong mục nào thì xoá mục đó trong cùng commit với bản sửa.
 
+### [Vừa] `DesktopDuplicationCapture` không thử lại sau khi `DXGI_ERROR_ACCESS_LOST` tạo lại thất bại
+
+- **Vấn đề**: `AcquireFrame` gọi `InitDuplication()` khi mất quyền (đổi chế độ màn hình, UAC/secure desktop). Nếu lần tạo lại đó thất bại (thường gặp ngay lúc secure desktop đang hiện), `_duplication` thành null; `Render`/`CaptureImage` trả `FALSE` ngay vì `!_duplication` và không bao giờ thử lại, capture chết hẳn đến khi người dùng gọi lại `InitMonitor`. Ngoài ra `_width`/`_height`/`m_hmonitor` được ghi/đọc ngoài `_mtx` (`InitMonitorCapture`, `GetSize`).
+- **Vị trí**: `TqkLibrary.WindowCapture.Native/DesktopDuplicationCapture.cpp:120-126`, `:206`, `:237`, `:43-45`, `:192-200`.
+- **Vì sao**: capture màn hình dừng im lặng sau khi khoá máy/UAC. Cần quyết cách thử lại (mỗi lần gọi hay có giãn cách) nên chưa sửa.
+- **Ngày ghi**: 2026-12-06.
+
 ### [Thấp] Hàm `IsValidWindow` cũ có logic ngược và kiểm sai loại style
 
 - **Vấn đề**: `!((style & WS_DISABLED) != WS_DISABLED)` trả `FALSE` cho cửa sổ KHÔNG bị disable; `WS_EX_TOOLWINDOW`/`WS_EX_APPWINDOW` được kiểm trên `GWL_STYLE` thay vì `GWL_EXSTYLE`. Hiện hàm này không được dùng (`BaseCapture::IsValidWindow` gọi `IsValidWindowGemini`).
