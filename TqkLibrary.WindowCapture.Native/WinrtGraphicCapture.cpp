@@ -174,17 +174,24 @@ VOID WinrtGraphicCapture::OnFrameArrived(
 	winrt::Windows::Graphics::Capture::Direct3D11CaptureFramePool const& sender,
 	winrt::Windows::Foundation::IInspectable const&)
 {
-	// Mark callback as active FIRST to ensure balanced increment/decrement
-	// This prevents deadlock where Close() waits forever if callback returns early
-	_activeCallbacks++;
-
-	// Early exit if not capturing - but still need to decrement counter
-	if (!_isCapturing)
+	// Mark callback as active FIRST; the guard decrements on every exit path (including
+	// exceptions thrown by WinRT calls) so Close() never waits for a callback that is gone.
+	// The decrement + notify happen under _mtx_lockInstance: Close() checks the predicate
+	// while holding that lock, so the notification cannot fall between its check and its wait.
+	struct ActiveCallbackGuard
 	{
-		_activeCallbacks--;
-		_cv_callbacksComplete.notify_all();
+		WinrtGraphicCapture* self;
+		explicit ActiveCallbackGuard(WinrtGraphicCapture* s) : self(s) { self->_activeCallbacks++; }
+		~ActiveCallbackGuard()
+		{
+			std::lock_guard<std::recursive_mutex> lock(self->_mtx_lockInstance);
+			self->_activeCallbacks--;
+			self->_cv_callbacksComplete.notify_all();
+		}
+	} activeCallbackGuard(this);
+
+	if (!_isCapturing)
 		return;
-	}
 
 	{
 		std::lock_guard<std::recursive_mutex> lockInstance(_mtx_lockInstance);
@@ -193,8 +200,6 @@ VOID WinrtGraphicCapture::OnFrameArrived(
 			auto frame = m_framePool.TryGetNextFrame();
 			if (!frame)
 			{
-				_activeCallbacks--;
-				_cv_callbacksComplete.notify_all();
 				return;
 			}
 
@@ -210,8 +215,6 @@ VOID WinrtGraphicCapture::OnFrameArrived(
 				{
 					// Skip this frame - it arrived too quickly
 					frame.Close();
-					_activeCallbacks--;
-					_cv_callbacksComplete.notify_all();
 					return;
 				}
 			}
@@ -293,13 +296,6 @@ VOID WinrtGraphicCapture::OnFrameArrived(
 			frame.Close();
 		}
 	}
-
-	// Mark callback as completed
-	_activeCallbacks--;
-
-	// Always notify - wait() will check the predicate anyway
-	// This prevents race condition where notify could be missed
-	_cv_callbacksComplete.notify_all();
 }
 
 BOOL WinrtGraphicCapture::Render(IDXGISurface* surface, bool isNewSurface, bool& isNewtargetView)
@@ -409,10 +405,12 @@ VOID WinrtGraphicCapture::Close()
 			// Revoke frame callback first to stop new frames
 			m_frameArrived.revoke();
 
-			// Wait for all active callbacks to finish using condition variable
-			_cv_callbacksComplete.wait_for(
-				lockInstance, 
-				std::chrono::milliseconds(100), 
+			// Wait (without timeout) for all active callbacks to finish: continuing while one is
+			// still running would let it touch this object after the destructor freed it.
+			// wait() releases _mtx_lockInstance, which the callback needs to make progress.
+			// Close() is never called with _mtx_lockInstance held recursively.
+			_cv_callbacksComplete.wait(
+				lockInstance,
 				[this]() {
 					return _activeCallbacks.load() == 0;
 				}
